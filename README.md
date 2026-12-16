@@ -1,68 +1,189 @@
-# LPCAnimatedSprite2D [![Discord](https://img.shields.io/discord/717501929642655804?label=Discord)](https://discord.gg/9s4STu4QEH)
-With this addon you simply add a LPC spritesheet to a character and it automaticly generates the animations for the Godot4 sprites
+# LPCAnimatedSprite2D · Godot 4.8
 
+Build a character from slots in the editor. Each node animates the body and keeps every piece on the same frame. A weapon can have layers behind and in front of the body and use larger frames during an attack.
 
+![LPC tab with a character in the Godot editor](docs/images/build.png)
 
-## Install
+- Build characters from the whole [Universal LPC](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator) library, with live preview and palette colors.
+- Change clothes, hair, armor and weapons by code while the game runs. The animation does not stop.
+- Download the library once. It works in the editor and in the exported game.
 
-To install this plugin, go to [Releases](https://github.com/alextrevisan/LPCAnimatedSprite2D/releases) and download the latest version.
+## Quick tutorial
 
-Extract the zip file inside it your Godot Project folder.
+### 1. Install
 
-![image](https://raw.githubusercontent.com/alextrevisan/LPCAnimatedSprite2D/main/addons-tree.png)
+Copy `addons/LPCAnimatedSprite` to your project and enable **LPCAnimatedSprite** in Project → Project Settings → Plugins. The plugin needs Godot 4.8.
 
-## Getting Started
+### 2. Add the node
 
-### Activate the plugin
+Add an **LPCAnimatedSprite2D** to your scene, name it `Player` and click **Build LPC Character** in the Inspector.
 
-- Open your project in Godot Editor
-- Go to Project > Project Settings... > Plugins
-- You should see LPCAnimatedSprite Plugin. On the right side, check the "Enable" box
+<img src="docs/images/inspector.png" width="380" alt="Build LPC Character button in the Inspector">
 
-![image](https://raw.githubusercontent.com/alextrevisan/LPCAnimatedSprite2D/main/plugin.png)
+### 3. Download the library
 
-## Use the plugin functions
+In the **LPC** tab, click **Download LPC**. The file has about 145 MB. When it ends, the button changes to **Universal LPC** and the parts appear in the tree.
 
-You now have access to a new Node called `LPCAnimatedSprite2D`, which you can use
-Add it to the scene tree
+### 4. Build the character
 
-![image](https://raw.githubusercontent.com/alextrevisan/LPCAnimatedSprite2D/main/new%20node.png)
+Start with **Body → Base Body** and **Head → Head Shape**. Then choose hair, clothes and weapons. Click a section, such as **Armor**, to see all its pieces. Pick colors below the gallery and check the four directions in the preview.
 
-Then select the folder containing the single.png spritesheet or the new structured spritesheet downloaded directly from the generator
+![Armor section with all its pieces](docs/images/section.png)
 
-![image](https://raw.githubusercontent.com/alextrevisan/LPCAnimatedSprite2D/main/spritesheets.png)
+Click **Apply** to send the character to the scene.
 
-On the parent node you can call the animations:
+### 5. Animate it
 
-```GDScript
+```gdscript
 extends Node2D
 
-@onready var player = $LPCAnimatedSprite2D as LPCAnimatedSprite2D
+@onready var player: LPCAnimatedSprite2D = $Player
 
-func _ready():
-	player.play("walk_south")
+func _process(_delta: float) -> void:
+    var move := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    var facing := player.direction
+    if move:
+        if absf(move.x) > absf(move.y):
+            facing = "east" if move.x > 0 else "west"
+        else:
+            facing = "south" if move.y > 0 else "north"
+    var action := "walk" if move else "idle"
+    if action != player.current_animation or facing != player.direction:
+        player.play_animation(action, facing)
 ```
 
-## Extending the animations
-If you have another spritesheet with custom animations, just add the spritesheet to the project, and create a custom data, extending `LPCAnimationData`, and adding the custom animations to every property of the data.
+### 6. Change equipment during the game
 
-## Custom spritesheets
-Now LPCAnimatedSprite2D can also handle custom spritesheets, just place the new spritesheet folder inside the project, create a custom data as in the example sprout_lands.
+```gdscript
+func _on_loot_found() -> void:
+    player.recolor("hair", "ulpc/blue")
+    player.wear("armour", "torso_armour_plate")
+    player.wear("shield", "shield_crusader")
+    player.wear("hat", "hat_helmet_barbuta")
+```
 
+![The same character after each call](docs/images/runtime.png)
 
-## Support for Oversized Weapons
-Oversized weapons are now integrated in the LPCAnimatedSprite2D plugin.
+That is all. See [The whole library in the game](#the-whole-library-in-the-game) for save files, inventories and loading screens.
 
-## Version number
+## Try the example
 
-I choose this type of version to match the Godot version plus the release version number of the plugin:
+Open this project and press F5. In `example_assets/multipart.tscn`, the player and the NPC start from `knight.tres`. The buttons swap the player's sword, mace, shield and armor.
 
-4.0.3.1 -> Godot version 4.0.3 + Release version 1
+## Editor reference
 
-## Contributing
+### Open the catalog
 
-Contributions are very welcome.
+- **Download LPC** requests from GitHub the ZIP of the master branch of the [ULPC generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator). The progress shows the MB received and the total when the server reports it. The file is stored at `user://Universal-LPC.zip`, and the button then opens that local copy.
+- **Open ZIP…** accepts the repository file without extracting it. The editor indexes the definitions and reads images on demand. Saving a preset embeds the selected textures. To keep editing on another machine, open the same catalog there.
+- **Folder…** accepts a folder in `res://` with `sheet_definitions/`, `spritesheets/` and, for color changes, `palette_definitions/`. Keep the relative paths. The `example_assets/ulpc` folder is a minimal example.
 
-## License
+### Build and preview
 
-Distributed under the terms of the MIT license, "LPCAnimatedSprite" is free and open source software
+1. Choose the body type and a part in the tree. The parts are grouped in sections such as **Body**, **Hair**, **Clothing** and **Armor**. Click a section to see all its pieces. Layers that complete a piece, such as **Wing Dots** or **Hat Trim**, are inside it. The search covers the whole catalog. The slots are the `type_name` values of the JSON files, and the list depends on the PNGs available for the chosen body.
+2. Click the thumbnails. Open **Equipped** to see the current pieces in a floating window. Click the name of a piece to edit it or **×** to remove it. Changing the body removes incompatible pieces from the preview.
+3. Choose the color channel in the center area. **Sync skin tone** applies the palette to every compatible part, including face, ears and nose. Changing a piece keeps the tint and the compatible color channels. The eye color is the second channel of the human head. The free color picker applies an extra tint.
+4. In the preview, choose the action and click a direction. Use + and − to zoom. Click a frame to pause on it.
+5. **Apply** registers an undoable operation in the scene. **Revert** reloads the node. **Save piece…** and **Save preset…** write independent files. The preview keeps a texture cache (about 64 MiB) and compresses the images only when you apply or save. Use **Import…** to open a preset or a `character.json`. Apply or save before you change the selected node.
+
+The tree uses the monochrome vector icons in `addons/LPCAnimatedSprite/icons`. Equipped parts are cyan. The icons of the gallery and of the **Equipped** window are generated in the background from the sprites. The plugin combines the layers, crops the visible area and uses a head as reference for face details. Pieces without a readable image get a generic icon.
+
+The layer order follows `zPos` and stays inside the character.
+
+The small bar at the top shows background loading. You can keep browsing. If you change the same piece several times, the last choice wins. Wait for the preview to update before you apply or save.
+
+## The whole library in the game
+
+After you click **Download LPC**, every piece is available in the editor and in the game, for all bodies and colors. You do not need to save presets or extract the ZIP.
+
+```gdscript
+func _ready() -> void:
+    await LPC.ready_library()                  # optional, in a loading screen
+    LPC.preload_items({"weapon": ["weapon_sword_longsword"]})   # optional, for nearby loot
+
+func on_loot(slot: String, id: String) -> void:
+    $Player.wear(slot, id)                     # does not stop the animation
+```
+
+| Code | What it does |
+|---|---|
+| `player.wear("weapon", "weapon_sword_longsword")` | Equips the piece. It also accepts a variant and colors: `wear(slot, id, "brown", {"hair": "ulpc/blue"})` |
+| `player.unequip("weapon")` | Removes the piece |
+| `player.recolor("hair", "ulpc/blue")` | Changes the palette color. The skin (`body`) changes on every part |
+| `player.get_outfit()` / `player.wear_outfit(data)` | Stores and restores the character. The result can be saved as JSON |
+| `await LPC.list("hair", "female")` | Lists the pieces: `id`, `variant`, `label`, `slot`, `group` |
+| `await LPC.icon("weapon", id)` | Picture for the inventory |
+| `await LPC.colors("hair", id)` | Colors accepted by the piece |
+
+The `id` values are the file names in `sheet_definitions`. The slots are the `type_name` values, for example `armour` for **Body Armor**. A piece in memory changes in the same frame. The others are read in the background and appear as soon as they are ready. If the same slot changes several times, the last request wins. Use `await player.wear(...)` to know whether the piece exists. Skin, eyes and hair keep their color when a piece changes. The tint of `tint_slot` is not passed to the new piece.
+
+An empty node starts with the male body. For another body, use `wear_outfit({"body_type": "female", "slots": {"body": {"id": "body"}}})` and then `wear`.
+
+A piece with all its actions uses up to about 16 MB of video memory. Characters that wear the same piece share the texture. `LPC.cache_mb` (256) limits the pieces kept while nobody wears them. `LPC.actions = ["walk", "idle", "slash"]`, set before the first piece is loaded, loads only the actions that the game uses.
+
+### Export and credit
+
+The exported game includes the library (about 140 MB). To use only presets, turn off **lpc/include_library** in the export options. To use another ZIP, change `lpc/library_path` in the project settings. A folder opened with **Folder…** is only for the editor.
+
+Whoever publishes the game must credit the artists and follow the licenses, which vary by piece (OGA-BY, CC-BY, CC-BY-SA, GPL, CC0). **Credits…** writes authors, licenses and links to `res://CREDITS-LPC.md`. In the game, `await LPC.credits()` returns the same text.
+
+## Swaps with presets
+
+The game can use presets without reading the catalog.
+
+```gdscript
+extends Node2D
+
+const BASE := preload("res://example_assets/knight.tres")
+const MACE := preload("res://example_assets/mace.tres")
+
+func _ready() -> void:
+    var player: LPCAnimatedSprite2D = $Player
+    var npc: LPCAnimatedSprite2D = $NPC
+    player.appearance = BASE
+    npc.appearance = BASE
+    player.play_animation("walk", "east")
+    player.equip_from("weapon", MACE)
+    player.unequip("shield")
+    npc.tint_slot("hair", Color("dea266"))
+```
+
+Each operation creates an appearance for the changed node. Treat `appearance.slots` as read-only. Changing that dictionary directly can affect other NPCs. A swap keeps the SpriteFrames of the body, the frame, the progress and the pause. Use the `appearance_changed` signal to update the inventory.
+
+For a single atlas use `set_slot("hair", texture)`. For a custom piece use `equip("cape", [{"texture": back, "z": 5}, {"texture": front, "z": 85}])`. A layer also accepts `{"sheets": {"walk": walk_texture}, "z": 60}` or `{"action": "slash", "texture": slash_texture, "size": 192, "z": 150}`.
+
+## Formats and limits
+
+- The sample has 23 definitions, 72 PNGs and palettes. It covers the male body, walk, idle, attack and one tool sequence. See the [credits and licenses](example_assets/ulpc/CREDITS.md).
+- The catalog accepts one PNG per action, such as `male/walk.png` and `walk/longsword.png`. Without definitions, use one folder per slot, such as `body/base.png` and `hair/plain.png`, with LPC atlases of 64 px cells, at least 13 columns and 21 rows. A composed PNG works as a single base.
+- The `character.json` importer looks up each item by name and variant and then by the layer path. Missing items are left out. Old files may need manual color changes.
+- The editor applies local ramps per material and replaces the exact source colors. Palettes shared between materials and aliases of old versions can differ from the website.
+- Special actions use cells of 64, 128 or 192 px and depend on the source action of the body. Pieces without idle use the first walk pose. In other actions, layers without a matching frame are hidden.
+
+## Upgrade from 4.4
+
+Version 4.8 removes the old way to load sheets: `spritesheets_path`, `animation_data`, `LPCAnimationData`, `LPCAnimationDataBase` and `LPCAnimationDataSingleSprite`. Nodes that used them appear empty until you give them an appearance:
+
+- Rebuild the character in the **LPC** tab, or use **Import…** with the `character.json` exported by the generator.
+- To keep a combined sheet, call `set_slot("body", preload("res://single.png"))`.
+- Custom layouts, such as Sprout Lands, are no longer supported. Stay on version 4.4 for them.
+
+`play_animation("walk", "south")` and the animation names did not change.
+
+## Image credits
+
+The screenshots use art from the Universal LPC library. See the [authors and licenses](docs/images/CREDITS.md).
+
+## Test
+
+```sh
+godot --headless --import
+godot --headless --script tests/multipart.gd --quit-after 30
+godot --headless --script tests/zip.gd --quit-after 30
+godot --headless --script tests/game.gd --quit-after 3000
+godot --headless --editor --script tests/picker.gd --quit-after 60000
+```
+
+To measure swaps in microseconds, run `godot --headless --script tests/benchmark.gd --quit-after 30`. To include reading a ZIP, add `-- /path/to/catalog.zip`.
+
+The tests must print `PASS multipart`, `PASS zip`, `PASS game` and `PASS picker`.
