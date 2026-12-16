@@ -1,8 +1,8 @@
 {
   "title": "LPCAnimatedSprite2D",
-  "description": "With this addon you simply add a LPC spritesheet to a character and it automaticly generates the animations for the Godot4 sprites",
+  "description": "Assemble layered LPC characters and swap equipment at runtime in Godot 4.8.",
   "category_id": "5",
-  "godot_version": "4.2",
+  "godot_version": "4.8",
   "version_string": "{{ env.latest_tag }}",
   "cost": "MIT",
   "support_level": "community",

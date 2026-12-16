@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://example_assets/multipart.gd" id="1"]
+[ext_resource type="Script" path="res://addons/LPCAnimatedSprite/LPCAnimatedSprite2D.gd" id="2"]
+[ext_resource type="Resource" path="res://example_assets/knight.tres" id="3"]
+
+[node name="Multipart" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Background" type="ColorRect" parent="."]
+offset_right = 1280.0
+offset_bottom = 720.0
+color = Color(0.068, 0.092, 0.135, 1)
+mouse_filter = 2
+
+[node name="Player" type="AnimatedSprite2D" parent="."]
+position = Vector2(390, 342)
+scale = Vector2(5, 5)
+script = ExtResource("2")
+catalog_path = "res://example_assets/ulpc"
+appearance = ExtResource("3")
+initial_animation = &"walk_south"
+
+[node name="NPC" type="AnimatedSprite2D" parent="."]
+position = Vector2(890, 342)
+scale = Vector2(5, 5)
+script = ExtResource("2")
+catalog_path = "res://example_assets/ulpc"
+appearance = ExtResource("3")
+initial_animation = &"idle_south"
+
+[node name="Header" type="Label" parent="."]
+offset_top = 54.0
+offset_right = 1280.0
+offset_bottom = 104.0
+theme_override_font_sizes/font_size = 32
+text = "LPC    /    Real-time equipment"
+horizontal_alignment = 1
+
+[node name="PlayerName" type="Label" parent="."]
+offset_left = 190.0
+offset_top = 500.0
+offset_right = 590.0
+offset_bottom = 538.0
+theme_override_colors/font_color = Color(0.4, 0.91, 0.78, 1)
+theme_override_font_sizes/font_size = 22
+text = "Player"
+horizontal_alignment = 1
+
+[node name="NPCName" type="Label" parent="."]
+offset_left = 690.0
+offset_top = 500.0
+offset_right = 1090.0
+offset_bottom = 538.0
+theme_override_font_sizes/font_size = 22
+text = "NPC"
+horizontal_alignment = 1
+
+[node name="Controls" type="HBoxContainer" parent="."]
+offset_left = 24.0
+offset_top = 592.0
+offset_right = 1256.0
+offset_bottom = 642.0
+theme_override_constants/separation = 14
+alignment = 1

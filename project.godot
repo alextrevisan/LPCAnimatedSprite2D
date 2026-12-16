@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="LPCExampleProject"
-run/main_scene="res://example_assets/example.tscn"
-config/features=PackedStringArray("4.4", "Forward Plus")
+run/main_scene="res://example_assets/multipart.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
 [debug]
