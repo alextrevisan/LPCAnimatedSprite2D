@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="LPCAppearance" format=3]
+
+[ext_resource type="Script" path="res://addons/LPCAnimatedSprite/LPCAppearance.gd" id="1_cl6r3"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/torso/armour/leather/male/walk.png" id="2_rmool"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/torso/armour/leather/male/idle.png" id="3_1qu8q"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/torso/armour/leather/male/slash.png" id="4_fi1cv"]
+
+[resource]
+script = ExtResource("1_cl6r3")
+slots = {
+"armour": [{
+&"id": "torso_armour_leather",
+&"label": "Leather",
+"sheets": {
+"idle": ExtResource("3_1qu8q"),
+"slash": ExtResource("4_fi1cv"),
+"walk": ExtResource("2_rmool")
+},
+&"variant": "",
+"z": 60
+}]
+}

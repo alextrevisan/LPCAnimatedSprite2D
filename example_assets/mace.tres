@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="LPCAppearance" format=3]
+
+[ext_resource type="Script" path="res://addons/LPCAnimatedSprite/LPCAppearance.gd" id="1_grtvi"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/blunt/mace/walk/mace.png" id="2_ygj2u"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/blunt/mace/universal_behind/walk/mace.png" id="3_vmybc"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/blunt/mace/attack_slash/behind/mace.png" id="4_la8om"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/blunt/mace/attack_slash/mace.png" id="5_4kfse"]
+
+[resource]
+script = ExtResource("1_grtvi")
+slots = {
+"weapon": [{
+&"id": "weapon_blunt_mace",
+&"label": "Mace",
+"sheets": {
+"walk": ExtResource("2_ygj2u")
+},
+&"variant": "mace",
+"z": 140
+}, {
+&"id": "weapon_blunt_mace",
+&"label": "Mace",
+"sheets": {
+"walk": ExtResource("3_vmybc")
+},
+&"variant": "mace",
+"z": 9
+}, {
+"action": "slash",
+&"id": "weapon_blunt_mace",
+&"label": "Mace",
+"size": 192,
+"texture": ExtResource("4_la8om"),
+&"variant": "mace",
+"z": 9
+}, {
+"action": "slash",
+&"id": "weapon_blunt_mace",
+&"label": "Mace",
+"size": 192,
+"texture": ExtResource("5_4kfse"),
+&"variant": "mace",
+"z": 150
+}]
+}

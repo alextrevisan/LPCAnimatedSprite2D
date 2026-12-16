@@ -1,0 +1,138 @@
+[gd_resource type="Resource" script_class="LPCAppearance" format=3]
+
+[ext_resource type="Script" path="res://addons/LPCAnimatedSprite/LPCAppearance.gd" id="1_xxwam"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/body/bodies/male/walk.png" id="2_twkvm"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/body/bodies/male/idle.png" id="3_7f0k2"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/body/bodies/male/slash.png" id="4_bs5j3"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/hair/plain/adult/walk.png" id="5_a57rf"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/hair/plain/adult/idle.png" id="6_bys3v"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/hair/plain/adult/slash.png" id="7_kjs7i"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/head/heads/human/male/walk.png" id="8_4rrvx"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/head/heads/human/male/idle.png" id="9_pqypk"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/head/heads/human/male/slash.png" id="10_731ch"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/legs/armour/plate/male/walk.png" id="11_cttgd"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/legs/armour/plate/male/idle.png" id="12_67ctj"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/legs/armour/plate/male/slash.png" id="13_t7ynw"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/torso/armour/plate/male/walk.png" id="14_370r2"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/torso/armour/plate/male/idle.png" id="15_lbx7x"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/torso/armour/plate/male/slash.png" id="16_xvcxc"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/shield/crusader/bg/walk.png" id="17_ol0ah"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/shield/crusader/bg/slash.png" id="18_aiivt"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/shield/crusader/fg/male/walk/crusader.png" id="19_mfbeh"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/shield/crusader/fg/male/slash/crusader.png" id="20_6wgo4"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/sword/longsword/walk/longsword.png" id="21_ooctl"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/sword/longsword/universal_behind/walk/longsword.png" id="22_trhuy"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/sword/longsword/attack_slash/behind/longsword.png" id="23_8smy1"]
+[ext_resource type="Texture2D" path="res://example_assets/ulpc/spritesheets/weapon/sword/longsword/attack_slash/longsword.png" id="24_mcpwv"]
+
+[resource]
+script = ExtResource("1_xxwam")
+slots = {
+"armour": [{
+&"id": "torso_armour_plate",
+&"label": "Plate",
+"sheets": {
+"idle": ExtResource("15_lbx7x"),
+"slash": ExtResource("16_xvcxc"),
+"walk": ExtResource("14_370r2")
+},
+&"variant": "",
+"z": 60
+}],
+"body": [{
+&"id": "body",
+&"label": "Body Color",
+"sheets": {
+"idle": ExtResource("3_7f0k2"),
+"slash": ExtResource("4_bs5j3"),
+"walk": ExtResource("2_twkvm")
+},
+&"variant": "",
+"z": 10
+}],
+"hair": [{
+&"id": "hair_plain",
+&"label": "Plain",
+"sheets": {
+"idle": ExtResource("6_bys3v"),
+"slash": ExtResource("7_kjs7i"),
+"walk": ExtResource("5_a57rf")
+},
+&"variant": "",
+"z": 120
+}],
+"head": [{
+&"id": "heads_human_male",
+&"label": "Human Male",
+"sheets": {
+"idle": ExtResource("9_pqypk"),
+"slash": ExtResource("10_731ch"),
+"walk": ExtResource("8_4rrvx")
+},
+&"variant": "",
+"z": 100
+}],
+"legs": [{
+&"id": "legs_armour",
+&"label": "Armour",
+"sheets": {
+"idle": ExtResource("12_67ctj"),
+"slash": ExtResource("13_t7ynw"),
+"walk": ExtResource("11_cttgd")
+},
+&"variant": "",
+"z": 20
+}],
+"shield": [{
+&"id": "shield_crusader",
+&"label": "Crusader shield · crusader",
+"sheets": {
+"slash": ExtResource("18_aiivt"),
+"walk": ExtResource("17_ol0ah")
+},
+&"variant": "crusader",
+"z": 2
+}, {
+&"id": "shield_crusader",
+&"label": "Crusader shield · crusader",
+"sheets": {
+"slash": ExtResource("20_6wgo4"),
+"walk": ExtResource("19_mfbeh")
+},
+&"variant": "crusader",
+"z": 110
+}],
+"weapon": [{
+&"id": "weapon_sword_longsword",
+&"label": "Longsword",
+"sheets": {
+"walk": ExtResource("21_ooctl")
+},
+&"variant": "longsword",
+"z": 140
+}, {
+&"id": "weapon_sword_longsword",
+&"label": "Longsword",
+"sheets": {
+"walk": ExtResource("22_trhuy")
+},
+&"variant": "longsword",
+"z": 9
+}, {
+"action": "slash",
+&"id": "weapon_sword_longsword",
+&"label": "Longsword",
+"size": 192,
+"texture": ExtResource("23_8smy1"),
+&"variant": "longsword",
+"z": -1
+}, {
+"action": "slash",
+&"id": "weapon_sword_longsword",
+&"label": "Longsword",
+"size": 192,
+"texture": ExtResource("24_mcpwv"),
+&"variant": "longsword",
+"z": 150
+}]
+}

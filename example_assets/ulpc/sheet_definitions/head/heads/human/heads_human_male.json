@@ -1,0 +1,76 @@
+{
+  "name": "Human Male",
+  "tags": [
+    "human",
+    "adult"
+  ],
+  "layer_1": {
+    "zPos": 100,
+    "male": "head/heads/human/male/",
+    "muscular": "head/heads/human/male/",
+    "female": "head/heads/human/male/",
+    "pregnant": "head/heads/human/male/",
+    "teen": "head/heads/human/male/"
+  },
+  "match_body_color": true,
+  "animations": [
+    "spellcast",
+    "thrust",
+    "walk",
+    "slash",
+    "shoot",
+    "hurt",
+    "watering",
+    "idle",
+    "jump",
+    "run",
+    "sit",
+    "emote",
+    "climb",
+    "combat",
+    "1h_slash",
+    "1h_backslash",
+    "1h_halfslash"
+  ],
+  "credits": [
+    {
+      "file": "head/heads/human/male",
+      "notes": "original head by Redshrike, tweaks by BenCreating, modular version by bluecarrot16",
+      "authors": [
+        "bluecarrot16",
+        "Benjamin K. Smith (BenCreating)",
+        "Stephen Challener (Redshrike)"
+      ],
+      "licenses": [
+        "OGA-BY 3.0",
+        "CC-BY-SA 3.0",
+        "GPL 3.0"
+      ],
+      "urls": [
+        "https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles",
+        "https://opengameart.org/content/lpc-character-bases"
+      ]
+    }
+  ],
+  "recolors": {
+    "color_1": {
+      "material": "body",
+      "palettes": [
+        "ulpc",
+        "lpcr",
+        "all.lpcr"
+      ]
+    },
+    "color_2": {
+      "type_name": "eyes",
+      "label": "Eye Color",
+      "material": "eye",
+      "palettes": [
+        "ulpc",
+        "lpcr"
+      ]
+    }
+  },
+  "type_name": "head"
+}
+

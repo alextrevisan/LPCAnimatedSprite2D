@@ -2,153 +2,472 @@
 @icon("res://addons/LPCAnimatedSprite/icon2d.png")
 class_name LPCAnimatedSprite2D extends AnimatedSprite2D
 
-var _spritesheets_path: String
-var _atlas_cache = {}
+const Cycles := preload("LPCCycles.gd")
+const Layout := preload("LPCLayout.gd")
+const ORDER := {
+	"body": 10, "head": 100, "eyes": 105, "hair": 120, "beard": 115,
+	"hat": 130, "ears": 101, "nose": 103, "eyepatch": 110,
+	"torso": 50, "armour": 60, "shoulders": 65, "arms": 61,
+	"bracers": 70, "gloves": 75, "belt": 71, "legs": 20, "shoes": 15,
+	"cape": 5, "shield": 135, "weapon": 140, "shadow": 0
+}
 
-@export_dir var spritesheets_path: String:
+signal appearance_changed
+
+@export_dir var catalog_path := "res://spritesheets"
+
+@export var appearance: LPCAppearance:
 	set(value):
-		if _spritesheets_path != value:
-			_spritesheets_path = value
-			_refresh_sprites()
+		appearance = value
+		if is_node_ready():
+			_rebuild()
+		appearance_changed.emit()
+
+var slots: Dictionary:
 	get:
-		return _spritesheets_path
+		return appearance.slots if appearance else {}
 
-@export var animation_data: LPCAnimationDataBase:
-	set(value):
-		animation_data = value
-		_refresh_sprites()
-		notify_property_list_changed()
+@export_storage var initial_animation: StringName:
 	get:
-		return animation_data
+		return animation if _initialized else initial_animation
 
-var animation_textures = {}
-var current_animation: String = ""
-var direction: String = "south"
+var direction := "south"
+var current_animation := "idle"
+class Layer extends Sprite2D:
+	var region := Rect2()
+	var last_column := 0
+	var fixed_pose := false
+	var sequential := false
+	var bound_part: Dictionary
+	var bound_key: StringName
 
-func _refresh_sprites():
-	if not animation_data:
-		return
-	_setup_animation_properties()
-	_load_spritesheets()
-	_setup_sprite_frames()
+var _layers: Array[Layer] = []
+var _active_layers: Array[Layer] = []
+var _spares: Array[Layer] = []
+var _frame_sets := {}
+var _standard: SpriteFrames
+var _changing := false
+var _force_bind := false
+var _bound_animation: StringName
+var _last_frame := -1
+var _parts: Array[Dictionary] = []
+var _base: Dictionary = {}
+var _extras: Array[String] = []
+var _initialized := false
+# Slot -> number of its latest change. Late results of older requests are dropped.
+var _changes := {}
+var _change := 0
+var _outfit := 0
 
-func _load_spritesheets():
-	_clear_unused_textures()
-	_load_required_textures()
+func _validate_property(property: Dictionary) -> void:
+	if property.name in ["sprite_frames", "animation", "frame", "frame_progress"]:
+		property.usage = PROPERTY_USAGE_NONE
 
-func _clear_unused_textures():
-	for anim_name in animation_textures.keys():
-		if not anim_name in animation_data.available_animations:
-			animation_textures.erase(anim_name)
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	frame_changed.connect(_sync)
+	animation_changed.connect(_sync)
+	item_rect_changed.connect(_sync_transform)
+	var initial := initial_animation
+	_initialized = true
+	_rebuild()
+	if sprite_frames.has_animation(initial):
+		play(initial)
 
-func _load_required_textures():
-	for anim_name in animation_data.required_spritesheets:
-		var spritesheet = animation_data.required_spritesheets[anim_name]
-		var texture_path = _spritesheets_path.path_join(spritesheet + ".png")
-		var texture = load(texture_path)
-		if texture:
-			animation_textures[anim_name] = texture
+static func valid_sheet(sheet: Texture2D) -> bool:
+	return sheet != null and valid_size(Vector2i(sheet.get_size()))
+
+static func valid_size(size: Vector2i) -> bool:
+	return size.x >= 832 and size.y >= 1344 and size.x % 64 == 0 and size.y % 64 == 0
+
+func set_slot(slot: String, sheet: Texture2D, depth: int = -999) -> bool:
+	if slot.is_empty() or (sheet != null and not valid_sheet(sheet)):
+		return false
+	if sheet == null:
+		return equip(slot, [])
+	return equip(slot, [{"texture": sheet, "z": ORDER.get(slot, 80) if depth == -999 else depth}])
+
+## A piece may have separate back, front and action-specific sheets.
+func equip(slot: String, parts: Array) -> bool:
+	if slot.is_empty():
+		return false
+	_stamp(slot)
+	if slots.get(slot, []) == parts:
+		return true
+	for part: Variant in parts:
+		if not part is Dictionary or not part.get("z") is int:
+			return false
+		if part.has("sheets"):
+			if not part.sheets is Dictionary or part.sheets.is_empty():
+				return false
+			for texture: Variant in part.sheets.values():
+				if not texture is Texture2D:
+					return false
+			continue
+		if not part.get("texture") is Texture2D:
+			return false
+		var sheet: Texture2D = part.texture
+		if part.has("action"):
+			var size: int = part.get("size", 64)
+			if size not in [64, 128, 192] or sheet.get_height() < size:
+				return false
+		elif not valid_sheet(sheet):
+			return false
+	var source := appearance if appearance else LPCAppearance.new()
+	appearance = source.with_slot(slot, parts)
+	return true
+
+func tint_slot(slot: String, color: Color) -> bool:
+	if not slots.has(slot):
+		return false
+	var next := appearance.with_slot(slot, slots[slot])
+	for part: Dictionary in next.slots[slot]:
+		part.tint = color
+	appearance = next
+	return true
+
+func equip_from(slot: String, preset: LPCAppearance) -> bool:
+	return preset != null and preset.slots.has(slot) and equip(slot, preset.slots[slot])
+
+func unequip(slot: String) -> void:
+	_stamp(slot)
+	if slots.has(slot):
+		equip(slot, [])
+
+## Equip a piece of the LPC library. The change is immediate when the piece is in
+## memory. Otherwise it happens when the piece is ready, and the latest request
+## for the slot wins. Use `await` to wait for the result.
+func wear(slot: String, id: String, variant := "", colors := {}) -> bool:
+	var request := {"id": id, "variant": variant, "colors": colors, "personal": _personal_colors(slot)}
+	return await _dress({slot: request}, {slot: _stamp(slot)})
+
+## Change a palette color, for example recolor("hair", "ulpc/blue").
+## The skin ("body" material) changes on every piece that shows it.
+func recolor(slot: String, color: String, material := "") -> bool:
+	if not slots.has(slot) or not slots[slot][0].has("id"):
+		return false
+	if material.is_empty():
+		var options: Dictionary = await LPC.colors(slot, slots[slot][0].id, appearance.body_type)
+		for key: String in options:
+			if options[key].has(color):
+				material = key
+				break
+	if material.is_empty() or not slots.has(slot):
+		return false
+	var requests := {}
+	var stamps := {}
+	for key: String in slots if material == "body" else [slot]:
+		var request := _request(key)
+		if not request.is_empty():
+			request.colors = request.colors.duplicate()
+			request.colors[material] = color
+			requests[key] = request
+			stamps[key] = _stamp(key)
+	return await _dress(requests, stamps)
+
+## Everything needed to dress the character again. It can be saved as JSON.
+## Pieces that did not come from the library are not included.
+func get_outfit() -> Dictionary:
+	var result := {}
+	for slot: String in slots:
+		var request := _request(slot)
+		if not request.is_empty():
+			request.tint = request.tint.to_html()
+			result[slot] = request
+	return {"body_type": appearance.body_type if appearance else "male", "slots": result}
+
+## Replace the whole character with the result of get_outfit().
+func wear_outfit(outfit: Dictionary) -> bool:
+	var requests := {}
+	for slot: String in outfit.get("slots", {}):
+		var request: Dictionary = outfit.slots[slot].duplicate()
+		request.tint = Color.from_string(str(request.get("tint", "")), Color.WHITE)
+		requests[slot] = request
+	_changes.clear()
+	_change += 1
+	_outfit = _change
+	return await _dress(requests, {"": _change}, str(outfit.get("body_type", "male")))
+
+func _stamp(slot: String) -> int:
+	_change += 1
+	_changes[slot] = _change
+	return _change
+
+func _request(slot: String) -> Dictionary:
+	var part: Dictionary = slots[slot][0]
+	if not part.has("id"):
+		return {}
+	return {"id": part.id, "variant": part.get("variant", ""), "colors": part.get("colors", {}), "tint": part.get("tint", Color.WHITE)}
+
+func _personal_colors(slot: String) -> Dictionary:
+	var result := {}
+	for key: String in [slot] + slots.keys():
+		if slots.has(key):
+			var colors: Dictionary = slots[key][0].get("colors", {})
+			for material: String in LPC.PERSONAL:
+				if colors.has(material) and not result.has(material):
+					result[material] = colors[material]
+	return result
+
+# A body means that the request replaces the whole character.
+func _dress(requests: Dictionary, stamps: Dictionary, body := "") -> bool:
+	var replace := not body.is_empty()
+	if not replace:
+		body = appearance.body_type if appearance else "male"
+	var pieces: Dictionary = await LPC.dress(requests, body)
+	var complete := pieces.size() == requests.size()
+	var next := LPCAppearance.new()
+	next.body_type = body
+	if replace:
+		if stamps[""] != _outfit:
+			return false
+		# Keep the slots that changed while the outfit was loading.
+		for slot: String in _changes:
+			pieces.erase(slot)
+			if slots.has(slot):
+				pieces[slot] = slots[slot]
+	else:
+		next.slots = slots.duplicate()
+	for slot: String in pieces:
+		if replace or _changes.get(slot) == stamps[slot]:
+			next.slots[slot] = pieces[slot]
 		else:
-			push_error("Failed to load spritesheet: %s" % texture_path)
+			complete = false
+	if (replace and (complete or not pieces.is_empty())) or (not replace and next.slots != slots):
+		appearance = next
+	return complete
 
-func _setup_animation_properties():
-	if not sprite_frames:
-		sprite_frames = SpriteFrames.new()
-	
-	if animation_data.available_animations.size() > 0:
-		current_animation = animation_data.available_animations[0]
-		direction = "south"
+func play_animation(action: String = "idle", facing: String = "south") -> void:
+	var key := action + "_" + facing
+	if sprite_frames.has_animation(key):
+		play(key)
 
-func _setup_sprite_frames():
-	if not animation_data or not sprite_frames:
+func _rebuild() -> void:
+	var extras: Array[String] = []
+	var base := _update_layers(extras)
+	var same_body: bool = not base.is_empty() and base.get("texture") == _base.get("texture") and base.get("sheets") == _base.get("sheets")
+	_base = base
+	_force_bind = true
+	if same_body and extras == _extras:
+		_sync()
 		return
+	var previous := animation
+	var index := frame
+	var progress := frame_progress
+	var running := is_playing()
+	_extras = extras
+	var frames: SpriteFrames
+	if not same_body:
+		_frame_sets.clear()
+		_standard = SpriteFrames.new()
+		_standard.remove_animation("default")
+		if not base.is_empty():
+			_build_character(_standard, base)
+	frames = _standard
+	if not base.is_empty() and not extras.is_empty():
+		var signature := ",".join(extras)
+		if not _frame_sets.has(signature):
+			if _frame_sets.size() >= 4:
+				_frame_sets.erase(_frame_sets.keys()[0])
+			var extended := _standard.duplicate() as SpriteFrames
+			_build_special(extended, base)
+			_frame_sets[signature] = extended
+		frames = _frame_sets[signature]
+	_changing = true
+	sprite_frames = frames
+	var names := frames.get_animation_names()
+	if names.is_empty():
+		_changing = false
+		_active_layers.clear()
+		return
+	var keep := frames.has_animation(previous)
+	var key: StringName = previous if keep else names[0]
+	if not keep and frames.has_animation("idle_south"):
+		key = &"idle_south"
+	animation = key
+	if running or not keep:
+		play(key)
+	if keep:
+		set_frame_and_progress(mini(index, frames.get_frame_count(key) - 1), progress)
+	_changing = false
+	_sync()
 
-	sprite_frames.clear_all()
-	_atlas_cache.clear()
-	
-	for anim_name in animation_data.available_animations:
-		for dir in animation_data.available_directions[anim_name].keys():
-			var anim_key = anim_name + "_" + dir
-			
-			sprite_frames.add_animation(anim_key)
-			sprite_frames.set_animation_loop(anim_key, animation_data.animation_loops[anim_name])
-			sprite_frames.set_animation_speed(anim_key, animation_data.animation_speeds[anim_name])
-			
-			var texture = animation_textures.get(anim_name)
-			if not texture:
-				push_warning("No texture for animation: %s" % anim_name)
+func _update_layers(extras: Array[String]) -> Dictionary:
+	# Sort integer depth keys natively. Preserve insertion order for equal depths.
+	var input: Array[Dictionary] = []
+	var order := PackedInt64Array()
+	var anchor := -1
+	for slot: String in slots:
+		for part: Dictionary in slots[slot]:
+			if not part.has("sheets") and not part.get("texture") is Texture2D:
 				continue
-				
-			var frame_count = animation_data.animation_frame_counts[anim_name]
-			var frame_size = animation_data.frame_sizes[anim_name]
-			var animation_rows = animation_data.animation_rows[anim_name]
-			var direction_offset = animation_data.available_directions[anim_name][dir]
-			var custom_frames = animation_data.custom_frames.get(anim_name, null)
-			var base_frame_size = animation_data.base_animation_size
-			var frame_start = animation_data.initial_sprite_indices[anim_name]
-			
-			if not _atlas_cache.has(anim_key):
-				_atlas_cache[anim_key] = []
-			
-			if custom_frames:
-				_setup_custom_frames(anim_key, texture, custom_frames, animation_rows, base_frame_size, direction_offset, frame_size)
+			if part.has("action"):
+				if part.action in Cycles.EXTRA and part.action not in extras:
+					extras.append(part.action)
+			elif (slot == "body" or anchor < 0) and (part.has("sheets") or valid_sheet(part.texture)):
+				anchor = input.size()
+			order.append((int(part.z) << 32) | input.size())
+			input.append(part)
+	_parts.clear()
+	var split := 0
+	var base: Dictionary = {}
+	if anchor >= 0:
+		base = input[anchor]
+		order.sort()
+		for depth in order:
+			var index := depth & 0xffffffff
+			if index == anchor:
+				split = _parts.size()
 			else:
-				_setup_standard_frames(anim_key, texture, frame_count, frame_start, animation_rows, base_frame_size, direction_offset, frame_size)
-	
-	_play_current_animation()
+				_parts.append(input[index])
+	_active_layers.clear()
+	while _layers.size() > _parts.size():
+		var unused: Layer = _layers.pop_back()
+		unused.hide()
+		unused.texture = null
+		unused.bound_part = {}
+		if _spares.size() < 8:
+			_spares.append(unused)
+		else:
+			unused.free()
+	for i in _parts.size():
+		if i == _layers.size():
+			var layer: Layer
+			if not _spares.is_empty():
+				layer = _spares.pop_back()
+			else:
+				layer = Layer.new()
+				layer.region_enabled = true
+				add_child(layer, false, Node.INTERNAL_MODE_BACK)
+			_layers.append(layer)
+		_layers[i].show_behind_parent = i < split
+	if not base.is_empty() or not _base.is_empty():
+		self_modulate = base.get("tint", Color.WHITE)
+	return base
 
-func _setup_custom_frames(anim_key, texture, custom_frames, animation_rows, base_frame_size, direction_offset, frame_size):
-	for i in range(custom_frames.size()):
-		var frame_idx = custom_frames[i]
-		var atlas = _get_or_create_atlas(anim_key, i)
-		atlas.atlas = texture
-		atlas.region = Rect2(frame_idx * frame_size, animation_rows * base_frame_size + (direction_offset * frame_size), frame_size, frame_size)
-		sprite_frames.add_frame(anim_key, atlas)
+func _build_character(frames: SpriteFrames, base: Dictionary) -> void:
+	var still: Texture2D
+	var still_row := 0
+	for action: String in Layout.ROWS:
+		if base.has("sheets"):
+			if base.sheets.has(action):
+				_add_action(frames, action, base.sheets[action], 0)
+		elif action != "idle" or base.texture.get_height() >= 26 * Layout.SIZE:
+			_add_action(frames, action, base.texture, Layout.ROWS[action])
+	# Characters without idle stand on the first walk pose.
+	if not frames.has_animation("idle_south"):
+		if not base.has("sheets"):
+			still = base.texture
+			still_row = Layout.ROWS.walk
+		else:
+			still = base.sheets.get("walk")
+		if still:
+			_add_action(frames, "idle", still, still_row, [0])
 
-func _setup_standard_frames(anim_key, texture, frame_count, frame_start, animation_rows, base_frame_size, direction_offset, frame_size):
-	for i in range(frame_count):
-		var atlas = _get_or_create_atlas(anim_key, i)
-		atlas.atlas = texture
-		atlas.region = Rect2((i + frame_start) * frame_size, animation_rows * base_frame_size + (direction_offset * frame_size), frame_size, frame_size)
-		sprite_frames.add_frame(anim_key, atlas)
+func _build_special(frames: SpriteFrames, base: Dictionary) -> void:
+	for action in _extras:
+		var source: String = Cycles.EXTRA[action][0]
+		var sheet: Texture2D = base.sheets.get(source) if base.has("sheets") else base.texture
+		if sheet:
+			_add_action(frames, action, sheet, 0 if base.has("sheets") else Layout.ROWS[source])
 
-func _get_or_create_atlas(anim_key, frame_idx):
-	if _atlas_cache[anim_key].size() <= frame_idx:
-		_atlas_cache[anim_key].resize(frame_idx + 1)
-	
-	if not _atlas_cache[anim_key][frame_idx]:
-		_atlas_cache[anim_key][frame_idx] = AtlasTexture.new()
-	
-	return _atlas_cache[anim_key][frame_idx]
+func _add_action(frames: SpriteFrames, action: String, sheet: Texture2D, first_row: int, columns: Array = []) -> void:
+	var special := Cycles.EXTRA.has(action)
+	var rows := Layout.directions(action)
+	for facing: String in rows:
+		var cycle := columns
+		if special:
+			cycle = Cycles.columns(action, facing)
+		elif cycle.is_empty():
+			cycle = Layout.COLUMNS[action]
+		var y := (first_row + int(rows[facing])) * Layout.SIZE
+		if (int(cycle.max()) + 1) * Layout.SIZE > sheet.get_width() or y + Layout.SIZE > sheet.get_height():
+			continue
+		var key := action + "_" + facing
+		frames.add_animation(key)
+		frames.set_animation_loop(key, action != "hurt")
+		frames.set_animation_speed(key, Layout.SPEED)
+		for column: int in cycle:
+			var tile := AtlasTexture.new()
+			tile.atlas = sheet
+			tile.region = Rect2(column * Layout.SIZE, y, Layout.SIZE, Layout.SIZE)
+			frames.add_frame(key, tile)
 
-func _play_current_animation():
-	if current_animation and direction:
-		var anim_key = current_animation + "_" + direction
-		if sprite_frames.has_animation(anim_key):
-			play(anim_key)
+func _sync_transform() -> void:
+	for layer in _active_layers:
+		layer.centered = centered
+		layer.offset = offset if centered else offset + (Vector2.ONE * 64 - layer.region.size) / 2
+		layer.flip_h = flip_h
+		layer.flip_v = flip_v
 
-func play_animation(anim_name: String = "idle", dir: String = "south"):
-	if not animation_data:
+func _sync() -> void:
+	if _changing or not sprite_frames:
 		return
-		
-	if not anim_name in animation_data.available_animations:
+	if _force_bind or _bound_animation != animation:
+		if not sprite_frames.has_animation(animation):
+			return
+		_bind_layers()
+	if _last_frame == frame or _active_layers.is_empty() or frame >= sprite_frames.get_frame_count(animation):
 		return
-		
-	if not dir in animation_data.available_directions[anim_name]:
-		dir = animation_data.available_directions[anim_name].keys()[0]
-	
-	current_animation = anim_name
-	direction = dir
-	
-	_play_current_animation()
+	_last_frame = frame
+	var tile := sprite_frames.get_frame_texture(animation, frame) as AtlasTexture
+	if not tile:
+		return
+	var column := int(tile.region.position.x / 64)
+	for layer in _active_layers:
+		var x := 0 if layer.fixed_pose else (frame if layer.sequential else column)
+		if x > layer.last_column:
+			layer.hide()
+			continue
+		layer.region.position.x = x * layer.region.size.x
+		layer.region_rect = layer.region
+		layer.visible = true
 
-func _ready():
-	if not sprite_frames:
-		set_sprite_frames(SpriteFrames.new())
-	if not animation_data:
-		animation_data = LPCAnimationData.new()
-	_refresh_sprites()
-
-func _notification(what):
-	if what == NOTIFICATION_EDITOR_POST_SAVE:
-		_setup_sprite_frames()
+# Resolve sheets, direction and row once per action or equipment change.
+func _bind_layers() -> void:
+	_force_bind = false
+	_bound_animation = animation
+	_last_frame = -1
+	_active_layers.clear()
+	var key := String(animation)
+	direction = key.get_slice("_", key.count("_"))
+	current_animation = key.trim_suffix("_" + direction)
+	var special := current_animation in _extras
+	var motion: String = Cycles.EXTRA[current_animation][0] if special else current_animation
+	var facing_row := 0 if motion in ["hurt", "climb"] else ["north", "west", "south", "east"].find(direction)
+	for i in _layers.size():
+		var layer := _layers[i]
+		var part := _parts[i]
+		if layer.bound_key == _bound_animation and is_same(layer.bound_part, part):
+			if layer.texture:
+				_active_layers.append(layer)
+			continue
+		layer.bound_part = part
+		layer.bound_key = _bound_animation
+		layer.self_modulate = part.get("tint", Color.WHITE)
+		var row := facing_row
+		var size: int = part.get("size", 64)
+		var sheet: Texture2D = part.get("texture")
+		layer.fixed_pose = false
+		layer.sequential = false
+		if part.has("sheets"):
+			sheet = part.sheets.get(motion)
+			if not sheet and motion == "idle":
+				sheet = part.sheets.get("walk")
+				layer.fixed_pose = true
+		elif part.has("action"):
+			if part.action != current_animation:
+				sheet = null
+			layer.sequential = special and current_animation not in ["tool_axe", "tool_hammer"]
+		elif sheet:
+			layer.fixed_pose = motion == "idle" and sheet.get_height() < 26 * 64
+			row += 8 if layer.fixed_pose else int(Layout.ROWS.get(motion, 0))
+		if not sheet or row < 0 or sheet.get_height() < (row + 1) * size:
+			layer.hide()
+			layer.texture = null
+			continue
+		layer.texture = sheet
+		layer.last_column = int(sheet.get_width() / size) - 1
+		layer.region = Rect2(0, row * size, size, size)
+		_active_layers.append(layer)
+	_sync_transform()
