@@ -26,13 +26,44 @@ const CACHE_BYTES := 64 * 1024 * 1024
 
 # Drafts exist only while editing. Compress once when a preset leaves the picker.
 class Draft extends ImageTexture:
+	# Before Godot 4.8 a worker waits one frame for each texture that it creates.
+	static var _any_thread: bool = Engine.get_version_info().hex >= 0x040800
 	var pixels: Image
 	var packed: PortableCompressedTexture2D
+	var keep := true
+	var pending := true
+
+	func _init(image: Image = null, editable := true) -> void:
+		pixels = image
+		keep = editable
+		if image and (_any_thread or OS.get_thread_caller_id() == OS.get_main_thread_id()):
+			upload()
+
+	func upload() -> void:
+		if pending:
+			pending = false
+			set_image(pixels)
+			if not keep:
+				pixels = null
 
 	func persistent() -> PortableCompressedTexture2D:
 		if not packed:
 			packed = Palette.portable(pixels)
 		return packed
+
+## Textures of a job result that still have to be uploaded by the main thread.
+static func waiting(value: Variant, found: Array[Draft] = []) -> Array[Draft]:
+	if value is Draft:
+		if value.pending:
+			found.append(value)
+	elif value is LPCAppearance:
+		waiting(value.slots, found)
+	elif value is Dictionary:
+		waiting(value.values(), found)
+	elif value is Array:
+		for item: Variant in value:
+			waiting(item, found)
+	return found
 
 var _textures := {}
 var _cache_bytes := 0
@@ -266,9 +297,7 @@ func _texture(path: String, mapping: Dictionary = {}) -> Texture2D:
 				_remember(source_key, image, image.get_data_size())
 		if not mapping.is_empty():
 			image = palette.recolor(image, mapping)
-		draft = Draft.new()
-		draft.pixels = image
-		draft.set_image(image)
+		draft = Draft.new(image)
 		_remember(key, draft, 3 * image.get_data_size())
 	return draft if _preview else draft.persistent()
 
@@ -282,7 +311,7 @@ func _runtime_texture(key: String, path: String, mapping: Dictionary) -> Texture
 	if image.load_png_from_buffer(bytes) != OK:
 		return null
 	image.convert(Image.FORMAT_RGBA8)
-	texture = ImageTexture.create_from_image(image if mapping.is_empty() else palette.recolor(image, mapping))
+	texture = Draft.new(image if mapping.is_empty() else palette.recolor(image, mapping), false)
 	_shared[key] = weakref(texture)
 	return texture
 
@@ -357,12 +386,19 @@ func _sheet(folder: String, action: String, variant: String, mapping: Dictionary
 			return colored
 	return _texture(path + ".png", mapping)
 
+# A pending texture has no size yet. The main thread may upload it meanwhile.
+static func _valid_sheet(texture: Texture2D) -> bool:
+	var pixels: Image = texture.pixels if texture is Draft else null
+	if pixels:
+		return LPCAnimatedSprite2D.valid_size(pixels.get_size())
+	return LPCAnimatedSprite2D.valid_sheet(texture)
+
 func resolve(slot: String, entry: Dictionary, colors: Dictionary = {}, icon_only := false) -> Array:
 	var mapping := palette.color_map(colors, entry.get("bases", {}))
 	var parts: Array = []
 	if entry.has("path"):
 		var texture := _texture(entry.path)
-		if LPCAnimatedSprite2D.valid_sheet(texture):
+		if _valid_sheet(texture):
 			parts.append({"texture": texture, "z": LPCAnimatedSprite2D.ORDER.get(slot, 80), "path": entry.path, "label": entry.label})
 		return parts
 	for layer: Dictionary in entry.layers:
@@ -377,7 +413,7 @@ func resolve(slot: String, entry: Dictionary, colors: Dictionary = {}, icon_only
 			if CUSTOM.has(custom) and atlas:
 				parts.append({"texture": atlas, "z": layer.z, "action": CUSTOM[custom][0], "size": CUSTOM[custom][1]})
 			continue
-		if LPCAnimatedSprite2D.valid_sheet(atlas):
+		if _valid_sheet(atlas):
 			parts.append({"texture": atlas, "z": layer.z})
 			continue
 		var sheets := {}
@@ -437,7 +473,7 @@ func slot_icons(requests: Dictionary, head: Array) -> Dictionary:
 	return result
 
 static func _pixels(texture: Texture2D) -> Image:
-	if texture is Draft:
+	if texture is Draft and texture.pixels:
 		return texture.pixels
 	var path := texture.resource_path
 	if path.ends_with(".png") and FileAccess.file_exists(path):
@@ -448,7 +484,7 @@ static func _pixels(texture: Texture2D) -> Image:
 
 static func parts_icon(parts: Array) -> Texture2D:
 	var pixels := icon_image(parts)
-	return ImageTexture.create_from_image(pixels) if pixels else null
+	return Draft.new(pixels) if pixels else null
 
 static func icon_image(parts: Array) -> Image:
 	# Try the same action, direction and frame across all layers.
@@ -533,7 +569,7 @@ func from_character(path: String) -> LPCAppearance:
 			continue
 		var texture := _texture(folder.path_join(file))
 		var custom := str(layer.get("custom_animation", ""))
-		if texture and (CUSTOM.has(custom) or (custom == "" and LPCAnimatedSprite2D.valid_sheet(texture))):
+		if texture and (CUSTOM.has(custom) or (custom == "" and _valid_sheet(texture))):
 			var part := {"texture": texture, "z": int(layer.get("zPos", 0)), "label": layer.get("name", slot)}
 			if CUSTOM.has(custom):
 				part.action = CUSTOM[custom][0]

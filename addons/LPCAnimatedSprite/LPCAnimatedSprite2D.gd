@@ -75,8 +75,10 @@ func _ready() -> void:
 		play(initial)
 
 static func valid_sheet(sheet: Texture2D) -> bool:
-	return sheet != null and sheet.get_width() >= 832 and sheet.get_height() >= 1344 \
-		and sheet.get_width() % 64 == 0 and sheet.get_height() % 64 == 0
+	return sheet != null and valid_size(Vector2i(sheet.get_size()))
+
+static func valid_size(size: Vector2i) -> bool:
+	return size.x >= 832 and size.y >= 1344 and size.x % 64 == 0 and size.y % 64 == 0
 
 func set_slot(slot: String, sheet: Texture2D, depth: int = -999) -> bool:
 	if slot.is_empty() or (sheet != null and not valid_sheet(sheet)):

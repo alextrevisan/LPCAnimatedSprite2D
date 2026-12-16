@@ -1,4 +1,4 @@
-# LPCAnimatedSprite2D · Godot 4.8
+# LPCAnimatedSprite2D · Godot 4.4+
 
 Build a character from slots in the editor. Each node animates the body and keeps every piece on the same frame. A weapon can have layers behind and in front of the body and use larger frames during an attack.
 
@@ -12,7 +12,7 @@ Build a character from slots in the editor. Each node animates the body and keep
 
 ### 1. Install
 
-Copy `addons/LPCAnimatedSprite` to your project and enable **LPCAnimatedSprite** in Project → Project Settings → Plugins. The plugin needs Godot 4.8.
+Copy `addons/LPCAnimatedSprite` to your project and enable **LPCAnimatedSprite** in Project → Project Settings → Plugins. The plugin works with Godot 4.4 and later.
 
 ### 2. Add the node
 
@@ -160,13 +160,13 @@ For a single atlas use `set_slot("hair", texture)`. For a custom piece use `equi
 - The editor applies local ramps per material and replaces the exact source colors. Palettes shared between materials and aliases of old versions can differ from the website.
 - Special actions use cells of 64, 128 or 192 px and depend on the source action of the body. Pieces without idle use the first walk pose. In other actions, layers without a matching frame are hidden.
 
-## Upgrade from 4.4
+## Upgrade from plugin version 4.4
 
-Version 4.8 removes the old way to load sheets: `spritesheets_path`, `animation_data`, `LPCAnimationData`, `LPCAnimationDataBase` and `LPCAnimationDataSingleSprite`. Nodes that used them appear empty until you give them an appearance:
+Plugin version 4.8 removes the old way to load sheets: `spritesheets_path`, `animation_data`, `LPCAnimationData`, `LPCAnimationDataBase` and `LPCAnimationDataSingleSprite`. Nodes that used them appear empty until you give them an appearance:
 
 - Rebuild the character in the **LPC** tab, or use **Import…** with the `character.json` exported by the generator.
 - To keep a combined sheet, call `set_slot("body", preload("res://single.png"))`.
-- Custom layouts, such as Sprout Lands, are no longer supported. Stay on version 4.4 for them.
+- Custom layouts, such as Sprout Lands, are no longer supported. Stay on plugin version 4.4 for them.
 
 `play_animation("walk", "south")` and the animation names did not change.
 

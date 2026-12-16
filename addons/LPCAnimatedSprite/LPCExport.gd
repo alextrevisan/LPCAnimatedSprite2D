@@ -23,7 +23,8 @@ static func wanted(path: String) -> bool:
 	return KEEP.any(relative.begins_with) and relative.get_extension() in ["png", "json"]
 
 func _export_begin(_features: PackedStringArray, _debug: bool, _path: String, _flags: int) -> void:
-	if not get_option(OPTION):
+	# Presets saved without the option have no value in Godot 4.4.
+	if get_option(OPTION) == false:
 		return
 	var source := str(ProjectSettings.get_setting(LPC.SETTING, LPC.DOWNLOAD))
 	if not FileAccess.file_exists(source):

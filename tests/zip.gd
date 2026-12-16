@@ -19,8 +19,9 @@ func _initialize() -> void:
 	packer.close()
 	var zip := Zip.new()
 	assert(zip.open(PATH) == OK)
-	# ZIPPacker also adds the folder.
-	assert(zip.entries.size() == files.size() + 1)
+	# Recent versions of ZIPPacker also add the folder.
+	zip.entries.erase("a/")
+	assert(zip.entries.size() == files.size())
 	for path: String in files:
 		assert(zip.read_file(path) == files[path], path)
 	assert(zip.read_file("missing").is_empty())

@@ -48,6 +48,8 @@ func _finish_current() -> void:
 		_finish = Callable()
 		_active = ""
 		if callback.is_valid():
+			for texture in LPCCatalog.waiting(result):
+				texture.upload()
 			callback.call(result)
 
 func _start_next() -> void:

@@ -1,8 +1,8 @@
 {
   "title": "LPCAnimatedSprite2D",
-  "description": "Assemble layered LPC characters and swap equipment at runtime in Godot 4.8.",
+  "description": "Assemble layered LPC characters and swap equipment at runtime in Godot 4.4 or later.",
   "category_id": "5",
-  "godot_version": "4.8",
+  "godot_version": "4.4",
   "version_string": "{{ env.latest_tag }}",
   "cost": "MIT",
   "support_level": "community",

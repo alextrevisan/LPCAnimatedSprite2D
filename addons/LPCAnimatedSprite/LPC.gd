@@ -13,6 +13,8 @@ const DOWNLOAD := "user://Universal-LPC.zip"
 const SETTING := "lpc/library_path"
 ## Colors that belong to the character and not to the piece.
 const PERSONAL := ["body", "eye", "hair"]
+## Time per frame to send textures to the GPU.
+const UPLOAD_USEC := 4000
 const Zip := preload("LPCZip.gd")
 
 ## Texture memory kept for pieces that nobody is wearing.
@@ -235,6 +237,13 @@ static func _run(work: Callable) -> Variant:
 		_task = WorkerThreadPool.add_task(_drain, false, "LPC library")
 	while not job.done:
 		await (Engine.get_main_loop() as SceneTree).process_frame
+	# Spread large uploads over several frames.
+	var start_time := Time.get_ticks_usec()
+	for texture in LPCCatalog.waiting(job.result):
+		texture.upload()
+		if Time.get_ticks_usec() - start_time > UPLOAD_USEC:
+			await (Engine.get_main_loop() as SceneTree).process_frame
+			start_time = Time.get_ticks_usec()
 	return job.result
 
 static func _drain() -> void:
