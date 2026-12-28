@@ -4,6 +4,7 @@ class_name LPCAnimatedSprite2D extends AnimatedSprite2D
 
 const Cycles := preload("LPCCycles.gd")
 const Layout := preload("LPCLayout.gd")
+const Pose := preload("LPCPose.gd")
 const ORDER := {
 	"body": 10, "head": 100, "eyes": 105, "hair": 120, "beard": 115,
 	"hat": 130, "ears": 101, "nose": 103, "eyepatch": 110,
@@ -23,12 +24,28 @@ signal appearance_changed
 			_rebuild()
 		appearance_changed.emit()
 
+## Actions that play once and stop on the last frame. `animation_finished` tells
+## the end. The others repeat. Assign a new array to change it.
+@export var play_once: Array[String] = ["hurt"]:
+	set(value):
+		play_once = value
+		_tune_all()
+
+## Action -> speed. 1 is the LPC pace of 8 frames per second. Assign a new
+## dictionary to change it. `speed_scale` stays free for the game.
+@export var action_speeds: Dictionary = {}:
+	set(value):
+		action_speeds = value
+		_tune_all()
+
 var slots: Dictionary:
 	get:
 		return appearance.slots if appearance else {}
 
 @export_storage var initial_animation: StringName:
 	get:
+		if not _requested.is_empty():
+			return _requested
 		return animation if _initialized else initial_animation
 
 var direction := "south"
@@ -40,6 +57,7 @@ class Layer extends Sprite2D:
 	var sequential := false
 	var bound_part: Dictionary
 	var bound_key: StringName
+	var bound_on_walk := false
 
 var _layers: Array[Layer] = []
 var _active_layers: Array[Layer] = []
@@ -51,6 +69,10 @@ var _force_bind := false
 var _bound_animation: StringName
 var _last_frame := -1
 var _parts: Array[Dictionary] = []
+# Parts of pieces without idle, in the order of _parts.
+var _on_walk: Array[bool] = []
+# Animation asked for while there was no body to play it.
+var _requested: StringName
 var _base: Dictionary = {}
 var _extras: Array[String] = []
 var _initialized := false
@@ -68,11 +90,10 @@ func _ready() -> void:
 	frame_changed.connect(_sync)
 	animation_changed.connect(_sync)
 	item_rect_changed.connect(_sync_transform)
-	var initial := initial_animation
+	if _requested.is_empty():
+		_requested = initial_animation
 	_initialized = true
 	_rebuild()
-	if sprite_frames.has_animation(initial):
-		play(initial)
 
 static func valid_sheet(sheet: Texture2D) -> bool:
 	return sheet != null and valid_size(Vector2i(sheet.get_size()))
@@ -95,7 +116,7 @@ func equip(slot: String, parts: Array) -> bool:
 	if slots.get(slot, []) == parts:
 		return true
 	for part: Variant in parts:
-		if not part is Dictionary or not part.get("z") is int:
+		if not part is Dictionary or not (part.get("z") is int or part.get("z") is float):
 			return false
 		if part.has("sheets"):
 			if not part.sheets is Dictionary or part.sheets.is_empty():
@@ -237,10 +258,38 @@ func _dress(requests: Dictionary, stamps: Dictionary, body := "") -> bool:
 		appearance = next
 	return complete
 
+## Can be called at any time. Without a body, the latest request waits for one.
 func play_animation(action: String = "idle", facing: String = "south") -> void:
 	var key := action + "_" + facing
-	if sprite_frames.has_animation(key):
+	if not sprite_frames or sprite_frames.get_animation_names().is_empty():
+		_requested = key
+	elif sprite_frames.has_animation(key):
 		play(key)
+
+## Seconds that an action takes with the speeds of this node. Without the sheets,
+## as in a server, it comes from the frame tables, where idle has 3 frames. A body
+## without an idle sheet has only 1. 0 for an unknown action.
+func get_action_duration(action: String, facing := "south") -> float:
+	var key := action + "_" + facing
+	if sprite_frames and sprite_frames.has_animation(key):
+		return sprite_frames.get_frame_count(key) / _action_speed(action)
+	return Pose.seconds(action, action_speeds.get(action, 1.0), facing)
+
+## What is on the screen now, from back to front, with the body:
+## [{texture, region, tint, behind}].
+func get_drawn_layers() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var front: Array[Dictionary] = []
+	var body := sprite_frames.get_frame_texture(animation, frame) as AtlasTexture if sprite_frames and sprite_frames.has_animation(animation) else null
+	if not body:
+		return result
+	for layer in _active_layers:
+		if layer.visible:
+			var list := result if layer.show_behind_parent else front
+			list.append({"texture": layer.texture, "region": layer.region_rect, "tint": layer.self_modulate, "behind": layer.show_behind_parent})
+	result.append({"texture": body.atlas, "region": body.region, "tint": self_modulate, "behind": false})
+	result.append_array(front)
+	return result
 
 func _rebuild() -> void:
 	var extras: Array[String] = []
@@ -275,14 +324,19 @@ func _rebuild() -> void:
 		frames = _frame_sets[signature]
 	_changing = true
 	sprite_frames = frames
+	var requested := _requested
 	var names := frames.get_animation_names()
 	if names.is_empty():
 		_changing = false
 		_active_layers.clear()
 		return
-	var keep := frames.has_animation(previous)
+	_requested = &""
+	var asked := not requested.is_empty() and frames.has_animation(requested)
+	var keep := not asked and frames.has_animation(previous)
 	var key: StringName = previous if keep else names[0]
-	if not keep and frames.has_animation("idle_south"):
+	if asked:
+		key = requested
+	elif not keep and frames.has_animation("idle_south"):
 		key = &"idle_south"
 	animation = key
 	if running or not keep:
@@ -296,8 +350,10 @@ func _update_layers(extras: Array[String]) -> Dictionary:
 	# Sort integer depth keys natively. Preserve insertion order for equal depths.
 	var input: Array[Dictionary] = []
 	var order := PackedInt64Array()
+	var walks: Array[bool] = []
 	var anchor := -1
 	for slot: String in slots:
+		var on_walk := Pose.stands_on_walk(slots[slot])
 		for part: Dictionary in slots[slot]:
 			if not part.has("sheets") and not part.get("texture") is Texture2D:
 				continue
@@ -308,7 +364,9 @@ func _update_layers(extras: Array[String]) -> Dictionary:
 				anchor = input.size()
 			order.append((int(part.z) << 32) | input.size())
 			input.append(part)
+			walks.append(on_walk)
 	_parts.clear()
+	_on_walk.clear()
 	var split := 0
 	var base: Dictionary = {}
 	if anchor >= 0:
@@ -320,6 +378,7 @@ func _update_layers(extras: Array[String]) -> Dictionary:
 				split = _parts.size()
 			else:
 				_parts.append(input[index])
+				_on_walk.append(walks[index])
 	_active_layers.clear()
 	while _layers.size() > _parts.size():
 		var unused: Layer = _layers.pop_back()
@@ -385,13 +444,25 @@ func _add_action(frames: SpriteFrames, action: String, sheet: Texture2D, first_r
 			continue
 		var key := action + "_" + facing
 		frames.add_animation(key)
-		frames.set_animation_loop(key, action != "hurt")
-		frames.set_animation_speed(key, Layout.SPEED)
+		_tune(frames, key, action)
 		for column: int in cycle:
 			var tile := AtlasTexture.new()
 			tile.atlas = sheet
 			tile.region = Rect2(column * Layout.SIZE, y, Layout.SIZE, Layout.SIZE)
 			frames.add_frame(key, tile)
+
+func _action_speed(action: String) -> float:
+	return Layout.SPEED * float(action_speeds.get(action, 1.0))
+
+func _tune(frames: SpriteFrames, key: String, action: String) -> void:
+	frames.set_animation_loop(key, action not in play_once)
+	frames.set_animation_speed(key, _action_speed(action))
+
+func _tune_all() -> void:
+	for frames: SpriteFrames in [_standard] + _frame_sets.values():
+		if frames:
+			for key in frames.get_animation_names():
+				_tune(frames, key, key.left(key.rfind("_")))
 
 func _sync_transform() -> void:
 	for layer in _active_layers:
@@ -432,42 +503,26 @@ func _bind_layers() -> void:
 	var key := String(animation)
 	direction = key.get_slice("_", key.count("_"))
 	current_animation = key.trim_suffix("_" + direction)
-	var special := current_animation in _extras
-	var motion: String = Cycles.EXTRA[current_animation][0] if special else current_animation
-	var facing_row := 0 if motion in ["hurt", "climb"] else ["north", "west", "south", "east"].find(direction)
 	for i in _layers.size():
 		var layer := _layers[i]
 		var part := _parts[i]
-		if layer.bound_key == _bound_animation and is_same(layer.bound_part, part):
+		if layer.bound_key == _bound_animation and is_same(layer.bound_part, part) and layer.bound_on_walk == _on_walk[i]:
 			if layer.texture:
 				_active_layers.append(layer)
 			continue
 		layer.bound_part = part
 		layer.bound_key = _bound_animation
+		layer.bound_on_walk = _on_walk[i]
 		layer.self_modulate = part.get("tint", Color.WHITE)
-		var row := facing_row
-		var size: int = part.get("size", 64)
-		var sheet: Texture2D = part.get("texture")
-		layer.fixed_pose = false
-		layer.sequential = false
-		if part.has("sheets"):
-			sheet = part.sheets.get(motion)
-			if not sheet and motion == "idle":
-				sheet = part.sheets.get("walk")
-				layer.fixed_pose = true
-		elif part.has("action"):
-			if part.action != current_animation:
-				sheet = null
-			layer.sequential = special and current_animation not in ["tool_axe", "tool_hammer"]
-		elif sheet:
-			layer.fixed_pose = motion == "idle" and sheet.get_height() < 26 * 64
-			row += 8 if layer.fixed_pose else int(Layout.ROWS.get(motion, 0))
-		if not sheet or row < 0 or sheet.get_height() < (row + 1) * size:
+		var cell := Pose.locate(part, current_animation, direction, _on_walk[i])
+		if cell.is_empty():
 			layer.hide()
 			layer.texture = null
 			continue
-		layer.texture = sheet
-		layer.last_column = int(sheet.get_width() / size) - 1
-		layer.region = Rect2(0, row * size, size, size)
+		layer.fixed_pose = cell.fixed
+		layer.sequential = cell.sequential
+		layer.texture = cell.texture
+		layer.region = cell.region
+		layer.last_column = int(cell.texture.get_width() / cell.region.size.x) - 1
 		_active_layers.append(layer)
 	_sync_transform()

@@ -22,7 +22,7 @@ class Inspector extends EditorInspectorPlugin:
 		add_custom_control(button)
 
 func _has_main_screen() -> bool:
-	return true
+	return DisplayServer.get_name() != "headless"
 
 func _get_plugin_name() -> String:
 	return "LPC"
@@ -35,6 +35,9 @@ func _enter_tree() -> void:
 		ProjectSettings.set_setting(LPC.SETTING, LPC.DOWNLOAD)
 	ProjectSettings.set_initial_value(LPC.SETTING, LPC.DOWNLOAD)
 	ProjectSettings.add_property_info({"name": LPC.SETTING, "type": TYPE_STRING, "hint": PROPERTY_HINT_GLOBAL_FILE, "hint_string": "*.zip"})
+	add_export_plugin(exporter)
+	if not _has_main_screen():
+		return
 	picker = Picker.new()
 	picker.hide()
 	EditorInterface.get_editor_main_screen().add_child(picker)
@@ -43,14 +46,15 @@ func _enter_tree() -> void:
 	inspector = Inspector.new()
 	inspector.requested.connect(_open)
 	add_inspector_plugin(inspector)
-	add_export_plugin(exporter)
 	EditorInterface.get_selection().selection_changed.connect(_selection)
 	scene_changed.connect(_scene_changed)
 
 func _exit_tree() -> void:
+	remove_export_plugin(exporter)
+	if inspector == null:
+		return
 	EditorInterface.get_selection().selection_changed.disconnect(_selection)
 	remove_inspector_plugin(inspector)
-	remove_export_plugin(exporter)
 	if is_instance_valid(picker):
 		picker.queue_free()
 

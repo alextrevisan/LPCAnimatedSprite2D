@@ -152,13 +152,53 @@ Each operation creates an appearance for the changed node. Treat `appearance.slo
 
 For a single atlas use `set_slot("hair", texture)`. For a custom piece use `equip("cape", [{"texture": back, "z": 5}, {"texture": front, "z": 85}])`. A layer also accepts `{"sheets": {"walk": walk_texture}, "z": 60}` or `{"action": "slash", "texture": slash_texture, "size": 192, "z": 150}`.
 
+To change several slots at once, use `with_slots`. The node is rebuilt only once, and an empty array removes the piece:
+
+```gdscript
+player.appearance = player.appearance.with_slots({"weapon": sword, "cape": cape, "shield": []})
+```
+
+## Actions, speed and attacks
+
+By default every action repeats, except `hurt`. List in `play_once` the actions that must end. They stop on the last frame and emit `animation_finished`. `action_speeds` changes the pace of each action, and `speed_scale` stays free for the game. Both are also in the Inspector. Assign a new value to change them.
+
+```gdscript
+func _ready() -> void:
+    player.play_once = ["hurt", "slash", "shoot"]
+    player.action_speeds = {"idle": 0.6, "shoot": 2.0}
+    player.animation_finished.connect(func() -> void: player.play_animation("idle", player.direction))
+```
+
+`player.get_action_duration("slash")` returns the seconds of an action. Without the images, as in a server, it comes from the frame tables. The only difference is a body without an idle sheet: its `idle` has 1 frame, and the table has 3. `play_animation` can be called before the character has a body: the latest request is played when the body arrives.
+
+## Your own sheets and palettes
+
+These tools work with textures of your project and do not open the library.
+
+```gdscript
+const Palette := preload("res://addons/LPCAnimatedSprite/LPCPalette.gd")
+const Pose := preload("res://addons/LPCAnimatedSprite/LPCPose.gd")
+
+var colors := Palette.ramp_map(["1d131e", "867e7f"], ["4f2313", "bf8200"])   # dark to light
+var bronze := Palette.recolored(steel_texture, colors)      # equal requests share the texture
+var picture := Pose.picture(parts, "idle", "south", colors)   # an Image, for an inventory icon
+```
+
+| Code | What it does |
+|---|---|
+| `Palette.ramp_map(source, target, aliases)` | Colors of one ramp to another. `aliases` has extra tones of the art: `{"a02600": 2}` |
+| `Palette.recolored(texture, colors)` | Recolored copy, kept while somebody uses it |
+| `Pose.picture(parts, action, facing, colors)` | First frame of a piece in one image, with its tint, or `null` |
+| `Pose.layers(parts, action, facing, colors)` | The same, one image per layer: `[{z, image}]` |
+| `player.get_drawn_layers()` | What is on the screen now, from back to front: `[{texture, region, tint, behind}]` |
+
 ## Formats and limits
 
 - The sample has 23 definitions, 72 PNGs and palettes. It covers the male body, walk, idle, attack and one tool sequence. See the [credits and licenses](example_assets/ulpc/CREDITS.md).
 - The catalog accepts one PNG per action, such as `male/walk.png` and `walk/longsword.png`. Without definitions, use one folder per slot, such as `body/base.png` and `hair/plain.png`, with LPC atlases of 64 px cells, at least 13 columns and 21 rows. A composed PNG works as a single base.
 - The `character.json` importer looks up each item by name and variant and then by the layer path. Missing items are left out. Old files may need manual color changes.
 - The editor applies local ramps per material and replaces the exact source colors. Palettes shared between materials and aliases of old versions can differ from the website.
-- Special actions use cells of 64, 128 or 192 px and depend on the source action of the body. Pieces without idle use the first walk pose. In other actions, layers without a matching frame are hidden.
+- Special actions use cells of 64, 128 or 192 px and depend on the source action of the body. Pieces without idle use the first walk pose, also when their walk uses cells of 128 or 192 px. In other actions, layers without a matching frame are hidden.
 
 ## Upgrade from plugin version 4.4
 
@@ -179,6 +219,7 @@ The screenshots use art from the Universal LPC library. See the [authors and lic
 ```sh
 godot --headless --import
 godot --headless --script tests/multipart.gd --quit-after 30
+godot --headless --script tests/runtime.gd --quit-after 3000
 godot --headless --script tests/zip.gd --quit-after 30
 godot --headless --script tests/game.gd --quit-after 3000
 godot --headless --editor --script tests/picker.gd --quit-after 60000
@@ -186,4 +227,4 @@ godot --headless --editor --script tests/picker.gd --quit-after 60000
 
 To measure swaps in microseconds, run `godot --headless --script tests/benchmark.gd --quit-after 30`. To include reading a ZIP, add `-- /path/to/catalog.zip`.
 
-The tests must print `PASS multipart`, `PASS zip`, `PASS game` and `PASS picker`.
+The tests must print `PASS multipart`, `PASS runtime`, `PASS zip`, `PASS game` and `PASS picker`.
