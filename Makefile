@@ -10,4 +10,4 @@ package:
 publish: package
 	@git tag -a "v$(VERSION)" -m "Release version $(VERSION)" || true
 	@git push origin "v$(VERSION)" || true
-	@gh release create "v$(VERSION)" $(PACKAGE_NAME) --notes "New version of Godot LPCAnimatedSprite" || true
+	@gh release create "v$(VERSION)" $(PACKAGE_NAME) --generate-notes || true
