@@ -34,17 +34,9 @@ class Tile extends Button:
 	func capture(source: LPCAnimatedSprite2D) -> void:
 		draws.clear()
 		dimension = 64.0
-		var base := source.sprite_frames.get_frame_texture(source.animation, source.frame) as AtlasTexture
-		if not base:
-			return
-		var front: Array[Array] = []
-		for layer in source._layers:
-			if layer.visible:
-				dimension = maxf(dimension, layer.region_rect.size.x)
-				var list := draws if layer.show_behind_parent else front
-				list.append([layer.texture, layer.region_rect, layer.self_modulate])
-		draws.append([base.atlas, base.region, source.self_modulate])
-		draws.append_array(front)
+		for layer in source.get_drawn_layers():
+			dimension = maxf(dimension, layer.region.size.x)
+			draws.append([layer.texture, layer.region, layer.tint])
 		queue_redraw()
 
 	func _draw() -> void:

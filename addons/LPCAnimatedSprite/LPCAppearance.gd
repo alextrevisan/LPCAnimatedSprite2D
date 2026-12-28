@@ -7,11 +7,23 @@ class_name LPCAppearance extends Resource
 @export_storage var slots: Dictionary = {}
 
 func with_slot(slot: String, parts: Array) -> LPCAppearance:
+	return with_slots({slot: parts})
+
+## Change several slots at once: {slot: parts}. An empty array removes the piece.
+## Assigning the result to a node rebuilds it only once.
+func with_slots(changes: Dictionary) -> LPCAppearance:
 	var result := LPCAppearance.new()
 	result.body_type = body_type
 	result.slots = slots.duplicate()
-	if parts.is_empty():
-		result.slots.erase(slot)
-	else:
-		result.slots[slot] = parts.duplicate(true)
+	for slot: String in changes:
+		if changes[slot].is_empty():
+			result.slots.erase(slot)
+			continue
+		var parts: Array = changes[slot].duplicate(true)
+		# Numbers read from JSON are floats.
+		for part: Dictionary in parts:
+			for key: String in ["z", "size"]:
+				if part.get(key) is float:
+					part[key] = int(part[key])
+		result.slots[slot] = parts
 	return result

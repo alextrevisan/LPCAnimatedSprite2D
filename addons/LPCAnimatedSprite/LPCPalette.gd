@@ -1,6 +1,9 @@
 @tool
 extends RefCounted
 
+# "texture|colors" -> WeakRef of the recolored texture
+static var _recolored := {}
+
 var materials := {}
 var defaults := {}
 
@@ -59,10 +62,52 @@ func color_map(choices: Dictionary, bases: Dictionary = {}) -> Dictionary:
 		var target: Array = ramps.get(choices[material], [])
 		if source.is_empty() or source == target or target.is_empty():
 			continue
-		for i in source.size():
-			var j := roundi(float(i) * (target.size() - 1) / maxi(1, source.size() - 1))
-			mapping[source[i].to_rgba32()] = target[j].to_rgba32()
+		mapping.merge(ramp_map(source, target), true)
 	return mapping
+
+## Colors of `source` -> colors of `target`, for recolor(). A ramp has Colors or
+## hexadecimal strings, from dark to light. `aliases` has tones that the art uses
+## outside the ramp: {tone: index in source}.
+static func ramp_map(source: Array, target: Array, aliases := {}) -> Dictionary:
+	var mapping := {}
+	if target.is_empty():
+		return mapping
+	for i in source.size():
+		mapping[_rgba(source[i])] = _rgba(target[_matching(i, source, target)])
+	for tone: Variant in aliases:
+		mapping[_rgba(tone)] = _rgba(target[_matching(int(aliases[tone]), source, target)])
+	return mapping
+
+static func _matching(index: int, source: Array, target: Array) -> int:
+	return roundi(float(index) * (target.size() - 1) / maxi(1, source.size() - 1))
+
+static func _rgba(color: Variant) -> int:
+	return (color if color is Color else Color.from_string(str(color), Color.WHITE)).to_rgba32()
+
+## A copy of the texture with other colors. Equal requests share the copy, which
+## leaves the memory with its last user.
+static func recolored(texture: Texture2D, mapping: Dictionary) -> Texture2D:
+	if mapping.is_empty():
+		return texture
+	var source := texture.resource_path if not texture.resource_path.is_empty() else str(texture.get_instance_id())
+	var key := [source, mapping]
+	var known: WeakRef = _recolored.get(key)
+	var result: Texture2D = known.get_ref() if known else null
+	if not result:
+		for old: Array in _recolored.keys():
+			if not _recolored[old].get_ref():
+				_recolored.erase(old)
+		result = ImageTexture.create_from_image(recolor(pixels(texture), mapping))
+		_recolored[key.duplicate(true)] = weakref(result)
+	return result
+
+## Pixels of a texture that can be read and changed.
+static func pixels(texture: Texture2D) -> Image:
+	var image := texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	image.clear_mipmaps()
+	return image
 
 static func portable(image: Image) -> PortableCompressedTexture2D:
 	var texture := PortableCompressedTexture2D.new()
@@ -78,7 +123,8 @@ static func _pixel(color: int) -> int:
 	var blue := (color >> 8) & 255
 	return -16777216 | (blue << 16) | (green << 8) | red
 
-func recolor(image: Image, mapping: Dictionary) -> Image:
+static func recolor(image: Image, mapping: Dictionary) -> Image:
+	image.clear_mipmaps()
 	image.convert(Image.FORMAT_RGBA8)
 	var source := image.get_data().to_int32_array()
 	var output := source.duplicate()

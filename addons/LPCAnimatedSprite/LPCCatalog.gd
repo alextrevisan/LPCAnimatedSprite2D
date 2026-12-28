@@ -296,7 +296,7 @@ func _texture(path: String, mapping: Dictionary = {}) -> Texture2D:
 			if not mapping.is_empty():
 				_remember(source_key, image, image.get_data_size())
 		if not mapping.is_empty():
-			image = palette.recolor(image, mapping)
+			image = Palette.recolor(image, mapping)
 		draft = Draft.new(image)
 		_remember(key, draft, 3 * image.get_data_size())
 	return draft if _preview else draft.persistent()
@@ -311,7 +311,7 @@ func _runtime_texture(key: String, path: String, mapping: Dictionary) -> Texture
 	if image.load_png_from_buffer(bytes) != OK:
 		return null
 	image.convert(Image.FORMAT_RGBA8)
-	texture = Draft.new(image if mapping.is_empty() else palette.recolor(image, mapping), false)
+	texture = Draft.new(image if mapping.is_empty() else Palette.recolor(image, mapping), false)
 	_shared[key] = weakref(texture)
 	return texture
 

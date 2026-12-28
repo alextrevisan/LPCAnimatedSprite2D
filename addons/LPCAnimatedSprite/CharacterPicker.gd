@@ -39,7 +39,7 @@ var search := LineEdit.new()
 var location := Label.new()
 var status := Label.new()
 var count := Label.new()
-var heading := Label.new()
+var heading: Label
 var equipped := Window.new()
 var equipped_toggle: Button
 var equipped_rows := VBoxContainer.new()
@@ -56,8 +56,8 @@ var tint := ColorPickerButton.new()
 var sync := CheckBox.new()
 var palette := GridContainer.new()
 var channel := OptionButton.new()
-var apply := Button.new()
-var remove := Button.new()
+var apply: Button
+var remove: Button
 var file_mode := ""
 var _updating := false
 var _scroll := ScrollContainer.new()
